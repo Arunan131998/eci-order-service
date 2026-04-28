@@ -77,12 +77,6 @@ docker compose -f docker-compose.yml down
 ### Seeding (PowerShell)
 Run from the `FullApplication/` root directory:
 ```powershell
-# Watch automatic seed progress
-docker compose -f docker-compose.yml logs -f seed
-
-# Rerun the seed job manually
-docker compose -f docker-compose.yml up --build seed
-
 # Seed only order service
 docker compose -f docker-compose.yml exec order-service npm run seed
 ```
