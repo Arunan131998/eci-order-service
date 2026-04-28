@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: order-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3003
+          env:
+            - name: PORT
+              value: "3003"
+            - name: SERVICE_NAME
+              value: order-service
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: order-secret
+                  key: database_url
+            - name: CATALOG_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: order-config
+                  key: CATALOG_BASE_URL
+            - name: INVENTORY_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: order-config
+                  key: INVENTORY_BASE_URL
+            - name: PAYMENT_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: order-config
+                  key: PAYMENT_BASE_URL
+            - name: SHIPPING_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: order-config
+                  key: SHIPPING_BASE_URL
+            - name: NOTIFICATION_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: order-config
+                  key: NOTIFICATION_BASE_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3003
+            initialDelaySeconds: 8
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3003
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+spec:
+  selector:
+    app: order-service
+  ports:
+    - port: 3003
+      targetPort: 3003
+      nodePort: 30083
+  type: NodePort

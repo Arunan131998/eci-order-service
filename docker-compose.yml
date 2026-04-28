@@ -1,0 +1,33 @@
+version: '3.9'
+services:
+  order-db:
+    image: postgres:16
+    container_name: order-db
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - order_db_data:/var/lib/postgresql/data
+
+  order-service:
+    build: .
+    container_name: order-service
+    environment:
+      PORT: 3003
+      SERVICE_NAME: order-service
+      DATABASE_URL: postgres://postgres:postgres@order-db:5432/order_db
+      CATALOG_BASE_URL: http://host.docker.internal:3001
+      INVENTORY_BASE_URL: http://host.docker.internal:3002
+      PAYMENT_BASE_URL: http://host.docker.internal:3004
+      SHIPPING_BASE_URL: http://host.docker.internal:3005
+      NOTIFICATION_BASE_URL: http://host.docker.internal:3006
+    depends_on:
+      - order-db
+    ports:
+      - "3003:3003"
+
+volumes:
+  order_db_data:

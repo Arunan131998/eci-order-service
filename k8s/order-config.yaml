@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-config
+data:
+  SERVICE_NAME: order-service
+  PORT: "3003"
+  CATALOG_BASE_URL: http://catalog-service:3001
+  INVENTORY_BASE_URL: http://inventory-service:3002
+  PAYMENT_BASE_URL: http://payment-service:3004
+  SHIPPING_BASE_URL: http://shipping-service:3005
+  NOTIFICATION_BASE_URL: http://notification-service:3006
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: order-secret
+type: Opaque
+stringData:
+  db_password: postgres
+  database_url: postgres://postgres:postgres@order-db:5432/order_db
