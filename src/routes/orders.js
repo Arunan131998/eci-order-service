@@ -50,6 +50,26 @@ async function loadOrderWithItems(orderId) {
   return { ...orderResult.rows[0], items: items.rows };
 }
 
+async function resolveRefundPaymentId(orderId, correlationId) {
+  const paymentsResponse = await safeFetch(
+    `${process.env.PAYMENT_BASE_URL}/v1/payments?order_id=${encodeURIComponent(orderId)}&limit=100`,
+    {
+      method: 'GET',
+      headers: { 'x-correlation-id': correlationId }
+    }
+  );
+
+  if (!paymentsResponse.ok || !paymentsResponse.data || !Array.isArray(paymentsResponse.data.items)) {
+    return null;
+  }
+
+  const refundPayment = paymentsResponse.data.items.find(
+    (payment) => payment.operation_type === 'REFUND' && payment.status === 'REFUNDED'
+  );
+
+  return refundPayment ? refundPayment.payment_id : null;
+}
+
 router.get('/', async (req, res, next) => {
   const { page, limit, offset } = parsePagination(req.query);
   const params = [];
@@ -321,6 +341,19 @@ router.post('/:orderId/cancel', async (req, res, next) => {
 
     const order = orderResult.rows[0];
     if (order.order_status === 'CANCELLED') {
+      if (order.payment_status === 'REFUNDED') {
+        const reconciledRefundPaymentId = await resolveRefundPaymentId(orderId, idempotencyKey);
+        if (reconciledRefundPaymentId && reconciledRefundPaymentId !== order.payment_id) {
+          await client.query(
+            `UPDATE orders
+             SET payment_id = $2,
+                 updated_at = NOW()
+             WHERE order_id = $1`,
+            [orderId, reconciledRefundPaymentId]
+          );
+        }
+      }
+
       await client.query('COMMIT');
       const existing = await loadOrderWithItems(orderId);
       return res.json(existing);
@@ -345,6 +378,13 @@ router.post('/:orderId/cancel', async (req, res, next) => {
         if (refundResponse.data.payment_id) {
           updatedPaymentId = refundResponse.data.payment_id;
         }
+      }
+    }
+
+    if (updatedPaymentStatus === 'REFUNDED' && (!updatedPaymentId || updatedPaymentId === order.payment_id)) {
+      const reconciledRefundPaymentId = await resolveRefundPaymentId(orderId, idempotencyKey);
+      if (reconciledRefundPaymentId) {
+        updatedPaymentId = reconciledRefundPaymentId;
       }
     }
 
