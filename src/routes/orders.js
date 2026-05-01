@@ -326,8 +326,11 @@ router.post('/:orderId/cancel', async (req, res, next) => {
       return res.json(existing);
     }
 
+    let updatedPaymentStatus = order.payment_status;
+    let updatedPaymentId = order.payment_id;
+
     if (order.payment_status === 'SUCCESS' && order.payment_id) {
-      await safeFetch(`${process.env.PAYMENT_BASE_URL}/v1/payments/${order.payment_id}/refund`, {
+      const refundResponse = await safeFetch(`${process.env.PAYMENT_BASE_URL}/v1/payments/${order.payment_id}/refund`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -336,6 +339,13 @@ router.post('/:orderId/cancel', async (req, res, next) => {
         },
         body: JSON.stringify({ amount: order.order_total })
       });
+
+      if (refundResponse.ok && refundResponse.data) {
+        updatedPaymentStatus = 'REFUNDED';
+        if (refundResponse.data.payment_id) {
+          updatedPaymentId = refundResponse.data.payment_id;
+        }
+      }
     }
 
     await safeFetch(`${process.env.INVENTORY_BASE_URL}/v1/inventory/release`, {
@@ -347,10 +357,11 @@ router.post('/:orderId/cancel', async (req, res, next) => {
     await client.query(
       `UPDATE orders
        SET order_status = 'CANCELLED',
-           payment_status = CASE WHEN payment_status = 'SUCCESS' THEN 'REFUNDED' ELSE payment_status END,
+           payment_status = $2,
+           payment_id = $3,
            updated_at = NOW()
        WHERE order_id = $1`,
-      [orderId]
+      [orderId, updatedPaymentStatus, updatedPaymentId]
     );
 
     await client.query('COMMIT');
