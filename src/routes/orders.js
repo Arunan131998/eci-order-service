@@ -422,6 +422,15 @@ router.post('/:orderId/events/shipment', async (req, res, next) => {
       [orderId, shipment_id, orderStatus]
     );
 
+    // When shipment is marked SHIPPED, convert reserved inventory into shipped inventory movement
+    if (shipment_status === 'SHIPPED') {
+      safeFetch(`${process.env.INVENTORY_BASE_URL}/v1/inventory/ship`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-correlation-id': req.correlationId || orderId },
+        body: JSON.stringify({ order_id: orderId, shipment_id })
+      }).catch(() => {});
+    }
+
     // If shipment was cancelled after packing, release reserved/shipped stock
     if (shipment_status === 'CANCELLED') {
       safeFetch(`${process.env.INVENTORY_BASE_URL}/v1/inventory/release`, {
